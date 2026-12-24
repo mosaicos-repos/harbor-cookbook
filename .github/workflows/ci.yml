@@ -5,6 +5,15 @@ on:
     branches: ["main"]
   push:
     branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      expected_head:
+        description: "Full commit SHA that the selected ref must resolve to"
+        required: true
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   lint-and-format:
@@ -12,8 +21,20 @@ jobs:
     timeout-minutes: 10
 
     steps:
+      - name: Verify manually selected commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+        run: |
+          if [[ ! "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ || "$EXPECTED_HEAD" != "$GITHUB_SHA" ]]; then
+            echo "::error::Selected ref must match the expected full commit SHA."
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
 
       - name: Install the latest version of uv
         uses: astral-sh/setup-uv@v5
@@ -24,18 +45,30 @@ jobs:
         run: uv python pin 3.13
 
       - name: Run ruff linting
-        run: uv run ruff check .
+        run: uv run --locked ruff check .
 
       - name: Run ruff formatting
-        run: uv run ruff format --check .
+        run: uv run --locked ruff format --check .
 
   validate-recipes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
+      - name: Verify manually selected commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+        run: |
+          if [[ ! "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ || "$EXPECTED_HEAD" != "$GITHUB_SHA" ]]; then
+            echo "::error::Selected ref must match the expected full commit SHA."
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
 
       - name: Install uv
         uses: astral-sh/setup-uv@v5

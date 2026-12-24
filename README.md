@@ -43,3 +43,18 @@ harbor run -p harbor_cookbook/recipes/<name> -a claude-code -m anthropic/claude-
 | [tinker&#8209;rl](harbor_cookbook/tinker_rl/) | RL training on Harbor tasks using the Tinker Cookbook integration. |
 | [prime&#8209;rl](harbor_cookbook/prime_rl/) | RL training on Harbor tasks using Prime RL and Verifiers. |
 | [sky&#8209;rl](harbor_cookbook/sky_rl/) | RL training on Harbor tasks using SkyRL. |
+
+## Running CI manually
+
+The CI workflow checks Ruff lint/format, recipe loading with the locked Harbor
+runtime, bootstrap failure handling, and the recipe structure/registry. A
+maintainer can run those same checks for a branch with:
+
+```bash
+gh workflow run ci.yml --ref <branch> -f expected_head=<full-40-character-commit-sha>
+```
+
+Both jobs fail if the selected branch has moved from the expected commit, and
+checkout uses the workflow's resolved commit SHA. GitHub must register the
+manual trigger from the default branch before it can be dispatched. Inspect
+the run's commit and both job results before using it as validation evidence.
