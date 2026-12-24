@@ -5,6 +5,15 @@ on:
     branches: ["main"]
   push:
     branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      expected_head:
+        description: "Full commit SHA that the selected ref must resolve to"
+        required: true
+        type: string
+
+permissions:
+  contents: read
 
 jobs:
   lint-and-format:
@@ -12,8 +21,20 @@ jobs:
     timeout-minutes: 10
 
     steps:
+      - name: Verify manually selected commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+        run: |
+          if [[ ! "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ || "$EXPECTED_HEAD" != "$GITHUB_SHA" ]]; then
+            echo "::error::Selected ref must match the expected full commit SHA."
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
 
       - name: Install the latest version of uv
         uses: astral-sh/setup-uv@v5
@@ -24,66 +45,39 @@ jobs:
         run: uv python pin 3.13
 
       - name: Run ruff linting
-        run: uv run ruff check .
+        run: uv run --locked ruff check .
 
       - name: Run ruff formatting
-        run: uv run ruff format --check .
+        run: uv run --locked ruff format --check .
 
   validate-recipes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
+      - name: Verify manually selected commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+        run: |
+          if [[ ! "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ || "$EXPECTED_HEAD" != "$GITHUB_SHA" ]]; then
+            echo "::error::Selected ref must match the expected full commit SHA."
+            exit 1
+          fi
+
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
 
-      - name: Verify authenticated bootstrap failure handling
-        run: python3 -m unittest discover -s tests -v
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
 
-      - name: Validate recipe structure
-        run: |
-          status=0
-          for recipe in harbor_cookbook/recipes/*/; do
-            name=$(basename "$recipe")
-            echo "Checking $name..."
+      - name: Set up Python 3.13
+        run: uv python pin 3.13
 
-            # Task recipes must have the required structure
-            if [ -f "$recipe/task.toml" ]; then
-              for required in task.toml instruction.md environment/Dockerfile tests/test.sh; do
-                if [ ! -f "$recipe$required" ]; then
-                  echo "  MISSING: $required"
-                  status=1
-                fi
-              done
-            fi
-          done
+      - name: Verify recipe loading and bootstrap failure handling
+        run: uv run --locked --no-default-groups python -m unittest discover -s tests -v
 
-          exit $status
-
-      - name: Validate registry.json
-        run: |
-          python3 -c "
-          import json, glob, os, sys
-
-          with open('harbor_cookbook/recipes/registry.json') as f:
-              data = json.load(f)
-
-          errors = []
-
-          if not data.get('git_url'):
-              errors.append('registry.json is missing git_url')
-
-          registry_names = {r['name'] for r in data['recipes']}
-          recipe_dirs = {os.path.basename(d.rstrip('/')) for d in glob.glob('harbor_cookbook/recipes/*/')}
-
-          for name in recipe_dirs - registry_names:
-              errors.append(f'recipe \"{name}\" has no entry in registry.json')
-
-          for r in data['recipes']:
-              if not os.path.isdir(os.path.join('harbor_cookbook', r['path'])):
-                  errors.append(f'registry entry \"{r[\"name\"]}\" points to non-existent path: {r[\"path\"]}')
-
-          for e in errors:
-              print(f'ERROR: {e}')
-          sys.exit(1 if errors else 0)
-          "
+      - name: Validate recipe structure and registry
+        run: uv run --locked --no-default-groups python scripts/validate_recipes.py
