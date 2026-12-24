@@ -37,8 +37,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Verify authenticated bootstrap failure handling
-        run: python3 -m unittest discover -s tests -v
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python 3.13
+        run: uv python pin 3.13
+
+      - name: Verify recipe loading and bootstrap failure handling
+        run: uv run --locked --no-default-groups python -m unittest discover -s tests -v
 
       - name: Validate recipe structure and registry
-        run: python3 scripts/validate_recipes.py
+        run: uv run --locked --no-default-groups python scripts/validate_recipes.py
