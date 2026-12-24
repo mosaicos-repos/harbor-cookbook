@@ -55,6 +55,6 @@ gh workflow run ci.yml --ref <branch> -f expected_head=<full-40-character-commit
 ```
 
 Both jobs fail if the selected branch has moved from the expected commit, and
-checkout uses the workflow's resolved commit SHA. GitHub must register the
-manual trigger from the default branch before it can be dispatched. Inspect
+checkout uses the workflow's resolved commit SHA. GitHub requires the workflow
+file to exist on the default branch before a manual dispatch can run. Inspect
 the run's commit and both job results before using it as validation evidence.
